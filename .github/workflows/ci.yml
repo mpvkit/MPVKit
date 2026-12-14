@@ -99,7 +99,13 @@ jobs:
               if 'tvOS' not in runtime:
                   continue
               for dev in devices[runtime]:
-                  if dev.get('availability') == '(available)':
+                  # Xcode 26.6 simctl JSON uses isAvailable=true; older
+                  # versions used availability='(available)'. Accept both,
+                  # and any device at all if neither field is present.
+                  avail = dev.get('isAvailable')
+                  if avail is None:
+                      avail = dev.get('availability') in ('(available)', None)
+                  if avail:
                       picked = dev['udid']
                       break
               if picked:
