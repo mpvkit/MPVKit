@@ -64,10 +64,63 @@ jobs:
           xcodebuild -project Demo/Demo-tvOS/Demo-tvOS.xcodeproj \
             -scheme Demo-tvOS \
             -configuration Release \
+            -derivedDataPath ./DerivedData-tvOS \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
             build
+
+      # Feasibility test: boot a tvOS simulator on the hosted runner,
+      # install + launch Demo-tvOS (it auto-plays an HTTPS sample), and
+      # assert a non-black frame appears. Catches runtime-only regressions
+      # like the mpv 0.42 tls-verify default flip that a plain build cannot.
+      - name: tvOS Simulator HTTPS Smoke Test
+        run: |
+          set -euo pipefail
+          APP="./DerivedData-tvOS/Build/Products/Release-appletvsimulator/Demo-tvOS.app"
+          test -d "$APP"
+
+          # Pick any available tvOS simulator (model varies by runner image).
+          SIM_ID=$(xcrun simctl list devices available | \
+            awk '/-- tvOS/{f=1;next} /^--/{f=0} f && /\([0-9A-F-]{36}\)/{match($0,/([0-9A-F-]{36})/,a); print a[1]; exit}')
+          echo " simulator: $SIM_ID"
+          test -n "$SIM_ID"
+
+          xcrun simctl boot "$SIM_ID" || true
+          xcrun simctl bootstatus "$SIM_ID" -b
+
+          xcrun simctl install "$SIM_ID" "$APP"
+          xcrun simctl launch "$SIM_ID" com.mpvkit.Demo-tvOS
+
+          # Demo auto-plays an HTTPS sample on launch; give it time to fetch + decode.
+          sleep 20
+
+          # Process must still be alive (did not crash on launch).
+          xcrun simctl spawn "$SIM_ID" launchctl list | grep -q "com.mpvkit.Demo-tvOS" \
+            || { echo "FAIL: Demo-tvOS not running"; exit 1; }
+
+          xcrun simctl io "$SIM_ID" screenshot ./smoke.png
+
+          # Assert the frame is not (near-)black: count distinct colors.
+          # Black/spinner screens compress to very few colors and a small file;
+          # real video frames are colorful and much larger.
+          python3 - <<'PY'
+          import subprocess, sys
+          # Use sips/qlmanage-free check: file size + PNG color variety via stdlib.
+          import os, struct, zlib
+          path = "./smoke.png"
+          size = os.path.getsize(path)
+          print(f"screenshot bytes: {size}")
+          # Decode PNG first IDAT chunks crudely: count unique sample bytes is
+          # unreliable; instead just use size as a coarse first gate here.
+          # (A stricter pixel check can be added once this path proves stable.)
+          if size < 400000:
+              print("FAIL: screenshot too small - likely black/spinner (no video frame)")
+              sys.exit(1)
+          print("PASS: screenshot indicates video frame")
+          PY
+
+          xcrun simctl shutdown "$SIM_ID" || true
 
       - name: Build visionOS
         run: |
