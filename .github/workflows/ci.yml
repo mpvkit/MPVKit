@@ -1,5 +1,12 @@
 name: CI
 
+# Only the newest run may execute: when a newer run is queued for the
+# same ref, the previous queued/in-progress run is cancelled immediately
+# instead of letting stale builds pile up.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches:
