@@ -81,8 +81,10 @@ jobs:
           test -d "$APP"
 
           # Pick any available tvOS simulator (model varies by runner image).
+          # NOTE: use BSD-awk-compatible field scan; gawk's
+          # match(str, re, array) 3-arg form is not available on macOS.
           SIM_ID=$(xcrun simctl list devices available | \
-            awk '/-- tvOS/{f=1;next} /^--/{f=0} f && /\([0-9A-F-]{36}\)/{match($0,/([0-9A-F-]{36})/,a); print a[1]; exit}')
+            awk '/-- tvOS/{f=1; next} /^--/{if(f) exit} f { for(i=1;i<=NF;i++) if($i ~ /^\([0-9A-F-]{36}\)$/) { gsub(/[()]/,"",$i); print $i; exit } }')
           echo " simulator: $SIM_ID"
           test -n "$SIM_ID"
 
