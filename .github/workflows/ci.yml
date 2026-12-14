@@ -76,15 +76,32 @@ jobs:
       # like the mpv 0.42 tls-verify default flip that a plain build cannot.
       - name: tvOS Simulator HTTPS Smoke Test
         run: |
-          set -euo pipefail
+          set -exuo pipefail
           APP="./DerivedData-tvOS/Build/Products/Release-appletvsimulator/Demo-tvOS.app"
           test -d "$APP"
 
+          # Diagnostic: show what the runner actually offers.
+          xcrun simctl list devices available | grep -i -A3 -B1 "tvOS" || true
+          xcodebuild -version || true
+
           # Pick any available tvOS simulator (model varies by runner image).
-          # NOTE: use BSD-awk-compatible field scan; gawk's
-          # match(str, re, array) 3-arg form is not available on macOS.
-          SIM_ID=$(xcrun simctl list devices available | \
-            awk '/-- tvOS/{f=1; next} /^--/{if(f) exit} f { for(i=1;i<=NF;i++) if($i ~ /^\([0-9A-F-]{36}\)$/) { gsub(/[()]/,"",$i); print $i; exit } }')
+          # Parse JSON with python3: more robust than text-scraping simctl
+          # output whose format varies across Xcode versions.
+          SIM_ID=$(xcrun simctl list devices available -j | python3 -c "
+          import json,sys
+          devices = json.load(sys.stdin).get('devices', {})
+          picked = ''
+          for runtime in sorted(devices):
+              if 'tvOS' not in runtime:
+                  continue
+              for dev in devices[runtime]:
+                  if dev.get('availability') == '(available)':
+                      picked = dev['udid']
+                      break
+              if picked:
+                  break
+          print(picked)
+          ")
           echo " simulator: $SIM_ID"
           test -n "$SIM_ID"
 
