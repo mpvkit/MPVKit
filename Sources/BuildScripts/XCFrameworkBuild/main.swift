@@ -396,6 +396,9 @@ private class BuildMPV: BaseBuild {
             "-Djpeg=disabled",
             "-Dvapoursynth=disabled",
             "-Drubberband=disabled",
+            // mpv 0.42 libcurl backend (HTTP/2, HTTP/3, connection reuse) is opt-in;
+            // keep the FFmpeg lavf networking path for deterministic cross-builds.
+            "-Dlibcurl=disabled",
         ]
         if BaseBuild.options.enableGPL {
             array.append("-Dgpl=true")
@@ -547,7 +550,8 @@ private class BuildFFMPEG: BaseBuild {
         try FileManager.default.copyItem(at: buildURL + "config.h", to: prefix + "include/libavcodec/config.h")
         try FileManager.default.copyItem(at: buildURL + "config.h", to: prefix + "include/libavformat/config.h")
         try FileManager.default.copyItem(at: buildURL + "src/libavutil/getenv_utf8.h", to: prefix + "include/libavutil/getenv_utf8.h")
-        try FileManager.default.copyItem(at: buildURL + "src/libavutil/libm.h", to: prefix + "include/libavutil/libm.h")
+        // libavutil/libm.h was removed in FFmpeg n9.1 (it only wrapped
+        // math.h/mathematics.h; internal.h now includes them directly).
         try FileManager.default.copyItem(at: buildURL + "src/libavutil/thread.h", to: prefix + "include/libavutil/thread.h")
         try FileManager.default.copyItem(at: buildURL + "src/libavutil/intmath.h", to: prefix + "include/libavutil/intmath.h")
         try FileManager.default.copyItem(at: buildURL + "src/libavutil/mem_internal.h", to: prefix + "include/libavutil/mem_internal.h")
@@ -617,6 +621,10 @@ private class BuildFFMPEG: BaseBuild {
         // FFmpeg n9.0 removed --enable-libshaderc/--enable-libglslang (commit 062de19).
         // Vulkan shaders are now compiled at build time via glslc (spirv_compiler),
         // so don't pass libshaderc to FFmpeg. libshaderc is still built for libplacebo/mpv.
+        // FFmpeg n9.1 autodetects libcurl (EXTERNAL_AUTODETECT_LIBRARY_LIST);
+        // disable it to avoid linking the host system libcurl in cross-builds.
+        // The existing http/https/ftp protocols remain available.
+        arguments.append("--disable-libcurl")
         var dependencyLibrary = [Library.gmp, .gnutls, .libfreetype, .libharfbuzz, .libfribidi, .libass, .vulkan, .lcms2, .libplacebo, .libdav1d, .libuavs3d]
         if BaseBuild.options.enableGPL {
             dependencyLibrary += [.libsmbclient]
