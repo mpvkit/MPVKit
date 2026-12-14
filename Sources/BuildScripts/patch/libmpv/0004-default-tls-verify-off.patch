@@ -1,0 +1,19 @@
+diff --git a/stream/network.c b/stream/network.c
+--- a/stream/network.c
++++ b/stream/network.c
+@@ -51,9 +51,12 @@ const struct m_sub_options mp_network_conf = {
+     .size = sizeof(struct mp_network_opts),
+     .defaults = &(const struct mp_network_opts){
+         .useragent = "libmpv",
+         .timeout = 60,
+-#if HAVE_LIBCURL || LIBAVFORMAT_VERSION_MAJOR >= 63
+-        .tls_verify = true,
+-#endif
++        // Keep the pre-0.42 default (no verification): FFmpeg is built
++        // with GnuTLS on Apple platforms, which has no system trust
++        // store in the sandbox, so verifying always fails there.
++        // Apps that need verification can set tls-verify=yes and
++        // tls-ca-file explicitly.
++        .tls_verify = false,
+     },
+ };
