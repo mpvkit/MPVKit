@@ -61,9 +61,13 @@ jobs:
             -project Demo/Demo-tvOS/Demo-tvOS.xcodeproj \
             -scheme Demo-tvOS
 
+          # Build for the simulator destination explicitly: a plain
+          # `build` without -destination only produces the device target
+          # (Release-appletvos), which cannot run in a simulator.
           xcodebuild -project Demo/Demo-tvOS/Demo-tvOS.xcodeproj \
             -scheme Demo-tvOS \
             -configuration Release \
+            -destination 'generic/platform=tvOS Simulator' \
             -derivedDataPath ./DerivedData-tvOS \
             CODE_SIGN_IDENTITY="-" \
             CODE_SIGNING_REQUIRED=NO \
