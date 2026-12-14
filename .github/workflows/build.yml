@@ -13,7 +13,10 @@ jobs:
       contents: write
     runs-on: macos-15
     steps:
+      # fetch-depth 0 so changelogithub can see tags and full history.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Check version to release
         uses: jannekem/run-python-script-action@v1
@@ -52,6 +55,24 @@ jobs:
               * placebo version: v{libplaceboVersion}
               * MoltenVK version: v{vulkanVersion}
               ''')
+
+      - name: Set up Node for changelogithub
+        uses: actions/setup-node@v4
+        with:
+          node-version: 'lts/*'
+
+      # Generate Conventional-Commits changelog (latest tag -> HEAD) and
+      # append it to the release note. softprops' generate_release_notes
+      # only lists merged PRs, so direct commits (fixes, bumps) were
+      # missing from the body. --output writes the text instead of
+      # creating/updating a release itself; the release is still created
+      # by the Upload step below with body_path.
+      - name: Generate changelog and append to release note
+        run: |
+          npx -y changelogithub@15 --output /tmp/CHANGELOG.txt
+          printf '\n' >> /tmp/RELEASE_NOTE.txt
+          cat /tmp/CHANGELOG.txt >> /tmp/RELEASE_NOTE.txt
+          cat /tmp/RELEASE_NOTE.txt
 
 
       - name: Install dependencies
@@ -156,6 +177,9 @@ jobs:
             ./dist/release/*.zip
           prerelease: ${{ contains(env.RELEASE_VERSION, '-') }}
           body_path: /tmp/RELEASE_NOTE.txt
-          generate_release_notes: true
+          # The body already contains the version lines plus the
+          # changelogithub section; the auto-generated "What's Changed"
+          # would duplicate the PR list and ignore direct commits.
+          generate_release_notes: false
           fail_on_unmatched_files: true
           
